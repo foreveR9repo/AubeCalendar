@@ -1,0 +1,27 @@
+name: Build Aube
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      THEOS: ${{ github.workspace }}/../theos
+    steps:
+      - uses: actions/checkout@v4
+      - name: Outils
+        run: brew install ldid make
+      - name: Theos + SDK 16.5
+        run: |
+          git clone --depth 1 --recursive https://github.com/theos/theos.git "$THEOS"
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git sdks-tmp
+          git -C sdks-tmp sparse-checkout set iPhoneOS16.5.sdk
+          mv sdks-tmp/iPhoneOS16.5.sdk "$THEOS/sdks/"
+          rm -rf sdks-tmp
+      - name: Compiler
+        run: |
+          chmod 755 layout/DEBIAN/postinst
+          gmake clean package PACKAGE_FORMAT=ipa FINALPACKAGE=1 GO_EASY_ON_ME=1
+          gmake clean package THEOS_PACKAGE_SCHEME=rootless FINALPACKAGE=1 GO_EASY_ON_ME=1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AubeCalendrier
+          path: packages/*
