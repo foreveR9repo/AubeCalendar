@@ -12,3 +12,4 @@
 @property(copy) void (^done)(void);
 @end
 UIViewController *AUBWrap(UIViewController *v);
+UIViewController *AUBCalendars(AUBStore *s);

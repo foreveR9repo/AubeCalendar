@@ -1,5 +1,9 @@
 #import "AUBViews.h"
-@implementation AUBGrid { NSMutableArray *_events; NSDate *_start; BOOL _scrolled; }
+@implementation AUBGrid { NSMutableArray *_events; NSDate *_start; BOOL _scrolled; UIView *_head; }
+- (void)layoutSubviews {
+  [super layoutSubviews];
+  CGRect r=_head.frame; r.origin.y=MAX(0,self.contentOffset.y); _head.frame=r; [self bringSubviewToFront:_head];
+}
 - (void)showFrom:(NSDate*)day store:(AUBStore*)store {
   [self.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
   _events=[NSMutableArray new]; NSCalendar *g=NSCalendar.currentCalendar; _start=[g startOfDayForDate:day];
@@ -12,6 +16,7 @@
     allMax=MAX(allMax,[ev filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"allDay == YES"]].count);
   }
   CGFloat y0=top+allMax*U(20)+U(4);
+  _head=[[UIView alloc]initWithFrame:CGRectMake(0,0,W,y0)]; _head.backgroundColor=UIColor.whiteColor; [self addSubview:_head];
   for(int h=0;h<24;h++){
     UIView *line=[[UIView alloc]initWithFrame:CGRectMake(L,y0+h*H,W-L,.5)]; line.backgroundColor=AUB_LINE; [self addSubview:line];
     AUBLabel(self,CGRectMake(4,y0+h*H-7,L,14),[NSString stringWithFormat:@"%02d h",h],FONT(10,UIFontWeightRegular),UIColor.grayColor);
@@ -19,11 +24,11 @@
   for(int i=0;i<3;i++){
     NSDate *d=days[i][0]; CGFloat x=L+i*cw; int all=0; BOOL today=[g isDateInToday:d];
     UIView *col=[[UIView alloc]initWithFrame:CGRectMake(x,0,.5,y0+24*H)]; col.backgroundColor=AUB_LINE; [self addSubview:col];
-    AUBLabel(self,CGRectMake(x,2,cw,U(18)),[df stringFromDate:d],FONT(11,UIFontWeightSemibold),today?AUB_INK:UIColor.grayColor).textAlignment=NSTextAlignmentCenter;
+    AUBLabel(_head,CGRectMake(x,2,cw,U(18)),[df stringFromDate:d],FONT(11,UIFontWeightSemibold),today?AUB_INK:UIColor.grayColor).textAlignment=NSTextAlignmentCenter;
     // chevauchements : première colonne libre
     NSMutableArray<NSDate*> *ends=[NSMutableArray new]; NSMutableArray *placed=[NSMutableArray new];
     for(EKEvent *e in days[i][1]){
-      if(e.allDay){ [self add:e frame:CGRectMake(x+1,top+(all++)*U(20),cw-2,U(19))]; continue; }
+      if(e.allDay){ [self add:e frame:CGRectMake(x+1,top+(all++)*U(20),cw-2,U(19))]; [_head addSubview:self.subviews.lastObject]; continue; }
       NSUInteger c=0; while(c<ends.count && [ends[c] compare:e.startDate]==NSOrderedDescending) c++;
       ends[c]=e.endDate; [placed addObject:@[e,@(c)]];
     }
@@ -54,7 +59,7 @@
 - (void)tap:(UIButton*)b { self.openEvent(_events[b.tag]); }
 - (void)press:(UILongPressGestureRecognizer*)g {
   if(g.state!=UIGestureRecognizerStateBegan) return;
-  CGPoint p=[g locationInView:self]; CGFloat L=U(38); if(p.x<L) return;
+  CGPoint p=[g locationInView:self]; CGFloat L=U(38); if(p.x<L || p.y-self.contentOffset.y<self.tag) return;
   int day=(p.x-L)/((self.bounds.size.width-L)/3), h=MAX(0,MIN(23,(int)((p.y-self.tag)/U(40))));
   NSDate *d=[NSCalendar.currentCalendar dateByAddingUnit:NSCalendarUnitDay value:day toDate:_start options:0];
   self.createAt([d dateByAddingTimeInterval:h*3600]);

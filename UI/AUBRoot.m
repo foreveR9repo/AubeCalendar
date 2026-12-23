@@ -1,75 +1,79 @@
 #import "AUBViews.h"
 #import "AUBScreens.h"
 #import "AUBDraw.h"
+#import "AUBMenu.h"
+#import "AUBWeeks.h"
+#import "AUBMail.h"
 #import "Core/AUBWeather.h"
 @interface AUBRoot : UIViewController <UITableViewDataSource,UITableViewDelegate>
+- (NSDate*)day;
+- (void)mode:(int)m day:(NSDate*)d;
+- (void)today;
+- (void)mail;
+- (void)calendars;
+- (void)settings;
+- (void)tutorial;
 @end
-@implementation AUBRoot { AUBStore *_s; NSDate *_day; UIView *_strip; UITableView *_table; AUBGrid *_grid; BOOL _month,_week; NSArray *_sections; NSTimer *_timer; UIView *_bar; UILabel *_month_l; AUBWeather *_sky; }
+@implementation AUBRoot { AUBStore *_s; NSDate *_day; AUBWeeks *_strip; UITableView *_table; AUBGrid *_grid; BOOL _month,_week; NSArray *_sections; NSTimer *_timer; UIView *_bar; UILabel *_month_l; AUBWeather *_sky; CGSize _size; UIEdgeInsets _safe; BOOL _positioned; }
 - (void)viewDidLoad {
   [super viewDidLoad]; _s=[AUBStore new]; _day=NSDate.date; self.view.backgroundColor=UIColor.whiteColor;
   _bar=[UIView new]; [self.view addSubview:_bar];
-  NSArray *icons=@[@"mail",@"cols",@"plus",@"gear"]; SEL acts[4]={@selector(mail),@selector(toggle),@selector(add),@selector(settings)};
-  NSArray *names=@[@"Mail",@"Vue 3 jours",@"Nouvel événement",@"Réglages"];
-  for(int i=0;i<4;i++){ UIButton *x=[UIButton new]; [x setImage:AUBIcon(icons[i],U(24),AUB_GREY) forState:UIControlStateNormal]; x.accessibilityLabel=names[i]; x.tag=i+1; [x addTarget:self action:acts[i] forControlEvents:UIControlEventTouchUpInside]; [_bar addSubview:x]; }
+  NSArray *icons=@[@"mail",@"cols",@"plus",@"gear"]; SEL acts[4]={@selector(mail),@selector(menu),@selector(add),@selector(settings)};
+  NSArray *names=@[@"Mail",@"Menu",@"Nouvel événement",@"Réglages"];
+  for(int i=0;i<4;i++){ UIButton *x=[UIButton new]; [x setImage:AUBIcon(icons[i],U(24),AUB_GREY) forState:UIControlStateNormal]; x.accessibilityLabel=names[i]; x.tag=i+1; [x addTarget:self action:@selector(bounce:) forControlEvents:UIControlEventTouchUpInside]; [x addTarget:self action:acts[i] forControlEvents:UIControlEventTouchUpInside]; [_bar addSubview:x]; }
   UIButton *logo=[UIButton new]; [logo setImage:AUBLogo(U(34)) forState:UIControlStateNormal]; logo.accessibilityLabel=@"Aujourd’hui"; [logo addTarget:self action:@selector(today) forControlEvents:UIControlEventTouchUpInside]; [_bar addSubview:logo];
   _month_l=AUBLabel(_bar,CGRectZero,@"",FONT(13,UIFontWeightRegular),AUB_GREY);
   _sky=[AUBWeather new];
-  _strip=[UIView new]; _table=[[UITableView alloc]initWithFrame:CGRectZero style:UITableViewStylePlain]; _table.backgroundColor=UIColor.whiteColor; _table.tableFooterView=[UIView new];
-  if(@available(iOS 15.0,*)) _table.sectionHeaderTopPadding=0; // pas d’espace en trop sur iOS 15+ _table.dataSource=self; _table.delegate=self; _table.separatorColor=AUB_LINE;
+  _strip=[AUBWeeks new]; _table=[[UITableView alloc]initWithFrame:CGRectZero style:UITableViewStyleGrouped]; _table.backgroundColor=UIColor.whiteColor; _table.tableFooterView=[UIView new]; _table.dataSource=self; _table.delegate=self; _table.separatorColor=AUB_LINE;
   _grid=[AUBGrid new]; _grid.hidden=YES; __weak typeof(self) me=self;
   _sky.updated=^{ [me reload]; };
+  _strip.pick=^(NSDate *d){ [me select:d]; }; _strip.scrolled=^{ [me caption]; };
   _grid.openEvent=^(EKEvent *e){ [me open:e]; }; _grid.createAt=^(NSDate *d){ [me create:d]; };
   for(UIView *v in @[_strip,_table,_grid]) [self.view addSubview:v];
-  for(NSNumber *d in @[@(UISwipeGestureRecognizerDirectionLeft),@(UISwipeGestureRecognizerDirectionRight),@(UISwipeGestureRecognizerDirectionUp),@(UISwipeGestureRecognizerDirectionDown)]){
+  for(NSNumber *d in @[@(UISwipeGestureRecognizerDirectionLeft),@(UISwipeGestureRecognizerDirectionRight)]){
     UISwipeGestureRecognizer *g=[[UISwipeGestureRecognizer alloc]initWithTarget:self action:@selector(swipe:)]; g.direction=d.unsignedIntegerValue; [_strip addGestureRecognizer:g];
+  }
+  for(NSNumber *d in @[@(UISwipeGestureRecognizerDirectionLeft),@(UISwipeGestureRecognizerDirectionRight)]){
+    UISwipeGestureRecognizer *g=[[UISwipeGestureRecognizer alloc]initWithTarget:self action:@selector(swipe:)]; g.direction=d.unsignedIntegerValue; [_grid addGestureRecognizer:g];
+  }
+  for(NSNumber *d in @[@(UISwipeGestureRecognizerDirectionLeft),@(UISwipeGestureRecognizerDirectionRight)]){
+    UISwipeGestureRecognizer *g=[[UISwipeGestureRecognizer alloc]initWithTarget:self action:@selector(swipeDay:)]; g.direction=d.unsignedIntegerValue; [_table addGestureRecognizer:g];
   }
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(reload) name:EKEventStoreChangedNotification object:_s.ek];
   [NSNotificationCenter.defaultCenter addObserver:_sky selector:@selector(refresh) name:UIApplicationDidBecomeActiveNotification object:nil];
   _timer=[NSTimer scheduledTimerWithTimeInterval:60 target:self selector:@selector(reload) userInfo:nil repeats:YES];
   [_s.ek requestAccessToEntityType:EKEntityTypeEvent completion:^(BOOL ok,NSError *err){ dispatch_async(dispatch_get_main_queue(),^{
-    if(ok){ [me reload]; [me askContacts]; return; }
+    if(ok){ [me granted]; return; }
     UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Accès refusé" message:@"Autorise Aube dans Réglages > Confidentialité > Calendriers." preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]]; [me presentViewController:a animated:YES completion:nil];
   });}];
 }
 - (void)viewWillAppear:(BOOL)x { [super viewWillAppear:x]; [self.navigationController setNavigationBarHidden:YES animated:NO]; [self reload]; }
+- (void)granted { [_s.ek reset]; [self reload]; [self cascade:0]; [self askContacts]; }
 - (void)askContacts { [_s.contacts requestAccessForEntityType:CNEntityTypeContacts completionHandler:^(BOOL ok,NSError *e){ dispatch_async(dispatch_get_main_queue(),^{ [self reload]; [self->_sky refresh]; }); }]; }
-- (void)mail { [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"message://"] options:@{} completionHandler:nil]; }
-- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; [self reload]; }
+- (void)bounce:(UIView*)v { v.transform=CGAffineTransformMakeScale(.5,.5); [UIView animateWithDuration:.5 delay:0 usingSpringWithDamping:.45 initialSpringVelocity:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{ v.transform=CGAffineTransformIdentity; } completion:nil]; }
+- (void)mail { [self presentViewController:AUBWrap([AUBMail new]) animated:YES completion:nil]; }
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews];
+  if(CGSizeEqualToSize(_size,self.view.bounds.size) && UIEdgeInsetsEqualToEdgeInsets(_safe,self.view.safeAreaInsets)) return;
+  _size=self.view.bounds.size; _safe=self.view.safeAreaInsets; [self reload];
+}
 - (void)reload {
   CGRect a=UIEdgeInsetsInsetRect(self.view.bounds,self.view.safeAreaInsets);
   CGFloat bh=U(52), slot=U(59);
   _bar.frame=CGRectMake(a.origin.x,a.origin.y,a.size.width,bh);
   for(UIView *v in _bar.subviews) if(v.tag) v.frame=CGRectMake(a.size.width-(5-v.tag)*slot,0,slot,bh); else if([v isKindOfClass:UIButton.class]) v.frame=CGRectMake(4,0,U(56),bh);
   _month_l.frame=CGRectMake(U(60),0,a.size.width-U(60)-4*slot,bh);
-  int rows=_month?6:2; CGFloat rh=U(54), sh=U(24)+rows*rh;
+  int rows=_month?6:2; CGFloat sh=U(24)+rows*U(54);
   _strip.frame=CGRectMake(a.origin.x,CGRectGetMaxY(_bar.frame),a.size.width,_week?0:sh); _strip.hidden=_week;
   CGRect body=CGRectMake(a.origin.x,CGRectGetMaxY(_strip.frame),a.size.width,CGRectGetMaxY(a)-CGRectGetMaxY(_strip.frame));
   _table.frame=_grid.frame=body; _table.hidden=_week; _grid.hidden=!_week;
-  NSDateFormatter *df=[NSDateFormatter new]; df.locale=[NSLocale localeWithLocaleIdentifier:@"fr_FR"]; df.dateFormat=@"LLLL yyyy"; _month_l.text=(_week||_month)?[df stringFromDate:_day].capitalizedString:@""; _month_l.adjustsFontSizeToFitWidth=YES;
-  if(_week){ [_grid showFrom:_day store:_s]; return; }
-  [_strip.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
-  NSCalendar *g=[NSCalendar.currentCalendar copy]; g.firstWeekday=1; // dimanche, comme la maquette
-  NSDate *first=_day; if(_month) [g rangeOfUnit:NSCalendarUnitMonth startDate:&first interval:NULL forDate:_day];
-  [g rangeOfUnit:NSCalendarUnitWeekOfYear startDate:&first interval:NULL forDate:first];
-  CGFloat cw=a.size.width/7;
-  for(int i=0;i<7;i++) AUBLabel(_strip,CGRectMake(i*cw,0,cw,U(22)),@[@"D",@"L",@"M",@"M",@"J",@"V",@"S"][i],FONT(11,UIFontWeightRegular),(i==0||i==6)?RGB(190,194,198):UIColor.darkGrayColor).textAlignment=NSTextAlignmentCenter;
-  NSDateFormatter *mf=[NSDateFormatter new]; mf.locale=df.locale; mf.dateFormat=@"LLL";
-  for(int i=0;i<rows;i++){ UIView *l=[[UIView alloc]initWithFrame:CGRectMake(0,U(24)+i*rh,a.size.width,.5)]; l.backgroundColor=AUB_LINE; [_strip addSubview:l]; }
-  for(int i=0;i<rows*7;i++){
-    NSDate *d=[g dateByAddingUnit:NSCalendarUnitDay value:i toDate:first options:0];
-    CGFloat y=U(24)+i/7*rh; NSInteger num=[g component:NSCalendarUnitDay fromDate:d];
-    BOOL sel=[g isDate:d inSameDayAsDate:_day], we=(i%7==0||i%7==6), one=num==1;
-    UIButton *b=[[UIButton alloc]initWithFrame:CGRectMake(i%7*cw+(cw-U(38))/2,y+U(8),U(38),U(38))];
-    if(one) AUBLabel(_strip,CGRectMake(i%7*cw,y+U(10),cw,U(13)),[mf stringFromDate:d].capitalizedString,FONT(10,UIFontWeightRegular),AUB_MINT).textAlignment=NSTextAlignmentCenter;
-    [b setTitle:@(num).stringValue forState:UIControlStateNormal];
-    [b setTitleColor:sel?UIColor.whiteColor:(one?AUB_MINT:[g isDateInToday:d]?AUB_MAIN:we?RGB(170,174,178):RGB(90,94,98)) forState:UIControlStateNormal];
-    b.titleLabel.font=FONT(17,UIFontWeightLight); b.layer.cornerRadius=U(19);
-    if(one) b.titleEdgeInsets=UIEdgeInsetsMake(U(10),0,0,0);
-    if(sel){ b.backgroundColor=AUB_MAIN; [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal]; }
-    b.tag=[g components:NSCalendarUnitDay fromDate:[g startOfDayForDate:_day] toDate:d options:0].day;
-    [b addTarget:self action:@selector(pick:) forControlEvents:UIControlEventTouchUpInside]; [_strip addSubview:b];
-  }
+  NSDateFormatter *df=[NSDateFormatter new]; df.locale=[NSLocale localeWithLocaleIdentifier:@"fr_FR"]; df.dateFormat=@"LLLL yyyy"; _month_l.adjustsFontSizeToFitWidth=YES;
+  if(_week){ _month_l.text=[df stringFromDate:_day].capitalizedString; [_grid showFrom:_day store:_s]; return; }
+  [_strip show:_day rows:rows];
+  if(!_positioned && a.size.width>0){ _positioned=YES; [_strip reveal:_month animated:NO]; }
+  [self caption];
+  NSCalendar *g=NSCalendar.currentCalendar;
   // lignes : @[événement] ou, pour les anniversaires, tous ceux du moment regroupés
   NSMutableArray *parts=[@[[NSMutableArray new],[NSMutableArray new],[NSMutableArray new]] mutableCopy], *gifts=[NSMutableArray new];
   for(EKEvent *e in [_s eventsForDay:_day]){
@@ -87,9 +91,18 @@
   AUBLabel(head,CGRectMake(U(16),0,a.size.width-U(32),U(34)),nil,nil,nil).attributedText=t;
   _table.tableHeaderView=head;
 }
+- (void)caption {
+  NSDateFormatter *df=[NSDateFormatter new]; df.locale=[NSLocale localeWithLocaleIdentifier:@"fr_FR"]; df.dateFormat=@"LLLL yyyy";
+  _month_l.text=(_month || ![_strip selectionVisible])?[df stringFromDate:[_strip middleDate]].capitalizedString:@"";
+}
+- (void)select:(NSDate*)d {
+  NSCalendar *g=NSCalendar.currentCalendar;
+  [self shift:[g components:NSCalendarUnitDay fromDate:[g startOfDayForDate:_day] toDate:[g startOfDayForDate:d] options:0].day unit:NSCalendarUnitDay];
+}
 - (CGFloat)tableView:(UITableView*)t heightForHeaderInSection:(NSInteger)s { return U(38); }
+- (CGFloat)tableView:(UITableView*)t heightForFooterInSection:(NSInteger)s { return .1; }
 - (UIView*)tableView:(UITableView*)t viewForHeaderInSection:(NSInteger)s {
-  CGFloat w=t.bounds.size.width; UIView *v=[[UIView alloc]initWithFrame:CGRectMake(0,0,w,U(38))]; v.backgroundColor=UIColor.whiteColor;
+  CGFloat w=t.bounds.size.width; UIView *v=[[UIView alloc]initWithFrame:CGRectMake(0,0,w,U(38))]; v.backgroundColor=UIColor.whiteColor; v.tag=77;
   AUBLabel(v,CGRectMake(U(16),0,w/2,U(38)),_sections[s][0],FONT(14,UIFontWeightRegular),AUB_MINT);
   NSInteger now=[NSCalendar.currentCalendar component:NSCalendarUnitHour fromDate:NSDate.date];
   if([NSCalendar.currentCalendar isDateInToday:_day] && s==(now<12?0:now<18?1:2)) AUBLabel(v,CGRectMake(0,0,U(12),U(38)),@"▶",FONT(9,UIFontWeightRegular),AUB_MINT);
@@ -170,13 +183,79 @@
   UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Anniversaires" message:[[row valueForKey:@"title"] componentsJoinedByString:@"\n"] preferredStyle:UIAlertControllerStyleAlert];
   [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil];
 }
-- (void)shift:(NSInteger)n unit:(NSCalendarUnit)u { _day=[NSCalendar.currentCalendar dateByAddingUnit:u value:n toDate:_day options:0]; [self reload]; }
-- (void)pick:(UIButton*)b { [self shift:b.tag unit:NSCalendarUnitDay]; }
-- (void)today { _day=NSDate.date; _week=NO; [self reload]; }
-- (void)toggle { _week=!_week; [self reload]; }
+- (void)shift:(NSInteger)n unit:(NSCalendarUnit)u {
+  if(!n) return;
+  NSCalendar *g=NSCalendar.currentCalendar;
+  _day=[g dateByAddingUnit:u value:n toDate:_day options:0];
+  if(_week) [self slide:n>0?1:-1 views:@[_grid]];
+  [self reload];
+  if(!_week){
+    [_strip reveal:_month animated:YES]; [self cascade:n>0?1:-1]; [self bounce:[_strip selectedButton]];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ [self caption]; });
+  }
+}
+// glissement dans le sens du temps, ou fondu (dir == 0)
+- (void)slide:(NSInteger)dir views:(NSArray<UIView*>*)views {
+  CATransition *t=[CATransition animation]; t.duration=.32;
+  t.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+  t.type=dir?kCATransitionPush:kCATransitionFade; if(dir) t.subtype=dir>0?kCATransitionFromRight:kCATransitionFromLeft;
+  for(UIView *v in views) [v.layer addAnimation:t forKey:@"slide"];
+}
+// les moments de la journée et les événements arrivent l'un après l'autre
+- (void)cascade:(NSInteger)dir {
+  UIView *grid=_grid; NSMutableArray *views=[NSMutableArray new];
+  if(_week) [views addObject:grid];
+  else {
+    [_table layoutIfNeeded];
+    for(NSInteger s=0;s<_table.numberOfSections;s++){
+      for(UITableViewCell *c in _table.visibleCells) if([_table indexPathForCell:c].section==s) [views addObject:c];
+    }
+    for(UIView *v in _table.subviews) if(v.tag==77) [views addObject:v];
+    [views sortUsingComparator:^NSComparisonResult(UIView *a,UIView *b){ return a.frame.origin.y<b.frame.origin.y?NSOrderedAscending:NSOrderedDescending; }];
+  }
+  for(NSUInteger i=0;i<views.count;i++){
+    UIView *v=views[i]; v.alpha=0; v.transform=CGAffineTransformMakeTranslation(dir*U(90),dir?0:U(40));
+    [UIView animateWithDuration:.5 delay:.05*MIN(i,8) usingSpringWithDamping:.82 initialSpringVelocity:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{ v.alpha=1; v.transform=CGAffineTransformIdentity; } completion:nil];
+  }
+}
+// reconstruit sans animation, puis anime seulement la hauteur du calendrier et de la liste
+- (void)resize {
+  CGRect s0=_strip.frame, t0=_table.frame; [self reload]; CGRect s1=_strip.frame, t1=_table.frame;
+  if(CGRectEqualToRect(t0,t1)) return;
+  _strip.frame=s0; _table.frame=t0;
+  [UIView animateWithDuration:.35 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{ self->_strip.frame=s1; self->_table.frame=t1; } completion:nil];
+}
+- (void)today { [self mode:0 day:NSDate.date]; }
+// 0 journée, 1 trois jours, 2 mois
+- (void)mode:(int)m day:(NSDate*)d {
+  _day=d; _week=m==1; _month=m==2; [self slide:0 views:@[_strip,_table,_grid]];
+  [self resize]; if(!_week) [_strip reveal:_month animated:NO]; [self caption]; [self cascade:0]; if(!_week) [self bounce:[_strip selectedButton]];
+}
+- (void)menu {
+  __weak typeof(self) me=self;
+  NSArray *items=@[
+    @[@"Aujourd’hui",@"sun",^{ [me today]; }],
+    @[@"Journée",@"cal",^{ [me mode:0 day:me.day]; }],
+    @[@"3 jours",@"cols",^{ [me mode:1 day:me.day]; }],
+    @[@"Mois",@"cal",^{ [me mode:2 day:me.day]; }],
+    @[@"Mail",@"mail",^{ [me mail]; }],
+    @[@"Calendriers",@"pin",^{ [me calendars]; }],
+    @[@"Réglages",@"gear",^{ [me settings]; }],
+    @[@"Tutoriel",@"talk",^{ [me tutorial]; }]];
+  AUBShowMenu(self.navigationController.view,items,_week?@"3 jours":_month?@"Mois":@"Journée");
+}
+- (NSDate*)day { return _day; }
+- (void)calendars { [self presentViewController:AUBCalendars(_s) animated:YES completion:nil]; }
+- (void)tutorial {
+  AUBTutorial *u=[AUBTutorial new]; __weak AUBTutorial *w=u; u.done=^{ [w dismissViewControllerAnimated:YES completion:nil]; };
+  u.modalPresentationStyle=UIModalPresentationFullScreen; [self presentViewController:u animated:YES completion:nil];
+}
+- (void)swipeDay:(UISwipeGestureRecognizer*)g { [self shift:g.direction==UISwipeGestureRecognizerDirectionLeft?1:-1 unit:NSCalendarUnitDay]; }
 - (void)swipe:(UISwipeGestureRecognizer*)g {
-  if(g.direction&(UISwipeGestureRecognizerDirectionUp|UISwipeGestureRecognizerDirectionDown)){ _month=g.direction==UISwipeGestureRecognizerDirectionDown; [self reload]; return; }
-  [self shift:g.direction==UISwipeGestureRecognizerDirectionLeft?1:-1 unit:_month?NSCalendarUnitMonth:NSCalendarUnitWeekOfYear];
+  if(g.direction&(UISwipeGestureRecognizerDirectionUp|UISwipeGestureRecognizerDirectionDown)){ _month=g.direction==UISwipeGestureRecognizerDirectionDown; [self slide:0 views:@[_strip]]; [self resize]; return; }
+  NSInteger dir=g.direction==UISwipeGestureRecognizerDirectionLeft?1:-1;
+  if(g.view==_grid) [self shift:3*dir unit:NSCalendarUnitDay];
+  else [self shift:dir unit:_month?NSCalendarUnitMonth:NSCalendarUnitWeekOfYear];
 }
 - (void)add { [self create:[_day dateByAddingTimeInterval:0]]; }
 - (void)create:(NSDate*)d { EKEvent *e=[EKEvent eventWithEventStore:_s.ek]; e.startDate=d; e.endDate=[d dateByAddingTimeInterval:3600]; e.calendar=_s.ek.defaultCalendarForNewEvents; [self open:e]; }

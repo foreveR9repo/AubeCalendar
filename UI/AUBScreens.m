@@ -3,7 +3,7 @@
 #import <ContactsUI/ContactsUI.h>
 UIViewController *AUBWrap(UIViewController *v){
   UINavigationController *n=[[UINavigationController alloc]initWithRootViewController:v];
-  n.modalPresentationStyle=UIModalPresentationFullScreen; return n;
+  n.modalPresentationStyle=UIModalPresentationFullScreen; n.view.backgroundColor=UIColor.whiteColor; return n;
 }
 static UITableViewCell *Cell(NSString *t,NSString *d){
   UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
@@ -27,8 +27,10 @@ static UITableViewCell *Cell(NSString *t,NSString *d){
 - (void)viewDidLoad {
   [super viewDidLoad]; self.title=@"Calendriers";
   _all=[_store.ek calendarsForEntityType:EKEntityTypeEvent];
+  if(self.navigationController.viewControllers.firstObject==self) self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithTitle:@"OK" style:UIBarButtonItemStyleDone target:self action:@selector(close)];
   if(_pick) _all=[_all filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"allowsContentModifications == YES"]];
 }
+- (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
 - (NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s { return _all.count; }
 - (UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i {
   EKCalendar *k=_all[i.row]; UITableViewCell *c=Cell([@"●  " stringByAppendingString:k.title],nil);
@@ -46,17 +48,21 @@ static UITableViewCell *Cell(NSString *t,NSString *d){
 }
 @end
 
+UIViewController *AUBCalendars(AUBStore *s){ AUBCals *c=[AUBCals new]; c.store=s; return AUBWrap(c); }
+
 @implementation AUBSettings { AUBStore *_s; }
 - (instancetype)initWithStore:(AUBStore*)s { if((self=[super init])) _s=s; return self; }
 - (void)viewDidLoad { [super viewDidLoad]; self.title=@"Réglages";
   self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithTitle:@"OK" style:UIBarButtonItemStyleDone target:self action:@selector(close)]; }
 - (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView*)t { return 4; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView*)t { return 5; }
 - (NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s { return 1; }
-- (NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s { return @[@"Taille des éléments",@"Calendriers",@"Aide",@"Météo"][s]; }
+- (NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s { return @[@"Taille des éléments",@"Calendriers",@"Aide",@"Météo",@"Démarrage"][s]; }
+- (void)intro:(UISwitch*)v { [NSUserDefaults.standardUserDefaults setInteger:v.on?1:2 forKey:@"intro"]; }
 - (NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s { return s==3?@"Données météo : Open-Meteo.com (CC BY 4.0). Ta position arrondie leur est envoyée.":nil; }
 - (void)weather:(UISwitch*)v { [NSUserDefaults.standardUserDefaults setBool:!v.on forKey:@"noWeather"]; }
 - (UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i {
+  if(i.section==4){ UITableViewCell *c=Cell(@"Écran d’accueil au lancement",nil); c.selectionStyle=UITableViewCellSelectionStyleNone; UISwitch *v=[UISwitch new]; v.on=[NSUserDefaults.standardUserDefaults integerForKey:@"intro"]!=2; [v addTarget:self action:@selector(intro:) forControlEvents:UIControlEventValueChanged]; c.accessoryView=v; return c; }
   if(i.section==3){ UITableViewCell *c=Cell(@"Afficher la météo",nil); c.selectionStyle=UITableViewCellSelectionStyleNone; UISwitch *v=[UISwitch new]; v.on=![NSUserDefaults.standardUserDefaults boolForKey:@"noWeather"]; [v addTarget:self action:@selector(weather:) forControlEvents:UIControlEventValueChanged]; c.accessoryView=v; return c; }
   if(i.section){ UITableViewCell *c=Cell(i.section==1?@"Calendriers affichés":@"Revoir le tutoriel",nil); c.accessoryType=UITableViewCellAccessoryDisclosureIndicator; return c; }
   UITableViewCell *c=Cell(@"",nil); c.selectionStyle=UITableViewCellSelectionStyleNone;
@@ -68,7 +74,7 @@ static UITableViewCell *Cell(NSString *t,NSString *d){
 - (void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i {
   [t deselectRowAtIndexPath:i animated:YES];
   if(i.section==1){ AUBCals *c=[AUBCals new]; c.store=_s; [self.navigationController pushViewController:c animated:YES]; }
-  if(i.section==2){ AUBTutorial *u=[AUBTutorial new]; __weak AUBTutorial *w=u; u.done=^{ [w dismissViewControllerAnimated:YES completion:nil]; }; [self presentViewController:u animated:YES completion:nil]; }
+  if(i.section==2){ AUBTutorial *u=[AUBTutorial new]; __weak AUBTutorial *w=u; u.done=^{ [w dismissViewControllerAnimated:YES completion:nil]; }; u.modalPresentationStyle=UIModalPresentationFullScreen; [self presentViewController:u animated:YES completion:nil]; }
 }
 @end
 
@@ -150,8 +156,8 @@ static UITableViewCell *Cell(NSString *t,NSString *d){
 - (void)viewDidLoad {
   [super viewDidLoad]; self.view.backgroundColor=[UIColor colorWithWhite:.96 alpha:1];
   CGFloat w=UIScreen.mainScreen.bounds.size.width, h=UIScreen.mainScreen.bounds.size.height;
-  NSArray *p=@[@[@"Bienvenue",@"Tes journées, du matin au soir."],@[@"Agenda et 3 jours",@"Le bouton aux trois barres change de vue."],
-    @[@"Le mois",@"Glisse les dates vers le bas. Vers le haut pour refermer."],@[@"Créer",@"Touche + ou fais un appui long sur la grille."]];
+  NSArray *p=@[@[@"Bienvenue",@"Tes journées, du matin au soir."],@[@"Le menu",@"Les trois barres ouvrent le menu : journée, 3 jours, mois."],
+    @[@"Le mois",@"Fais défiler les semaines. La vue Mois est dans le menu."],@[@"Créer",@"Touche + ou fais un appui long sur la grille."]];
   _pages=[[UIScrollView alloc]initWithFrame:CGRectMake(0,0,w,h)]; _pages.pagingEnabled=YES; _pages.showsHorizontalScrollIndicator=NO;
   _pages.delegate=self; _pages.contentSize=CGSizeMake(w*4,0); [self.view addSubview:_pages];
   for(int i=0;i<4;i++){
