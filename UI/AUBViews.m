@@ -19,7 +19,7 @@
   for(int i=0;i<3;i++){
     NSDate *d=days[i][0]; CGFloat x=L+i*cw; int all=0; BOOL today=[g isDateInToday:d];
     UIView *col=[[UIView alloc]initWithFrame:CGRectMake(x,0,.5,y0+24*H)]; col.backgroundColor=AUB_LINE; [self addSubview:col];
-    AUBLabel(self,CGRectMake(x,2,cw,U(18)),[df stringFromDate:d],FONT(11,UIFontWeightSemibold),today?AUB_MAIN:UIColor.grayColor).textAlignment=NSTextAlignmentCenter;
+    AUBLabel(self,CGRectMake(x,2,cw,U(18)),[df stringFromDate:d],FONT(11,UIFontWeightSemibold),today?AUB_INK:UIColor.grayColor).textAlignment=NSTextAlignmentCenter;
     // chevauchements : première colonne libre
     NSMutableArray<NSDate*> *ends=[NSMutableArray new]; NSMutableArray *placed=[NSMutableArray new];
     for(EKEvent *e in days[i][1]){

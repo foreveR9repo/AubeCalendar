@@ -1,31 +1,45 @@
-#import "UI/AUBTheme.h"
+#import "UI/AUBScreens.h"
+#import "UI/AUBDraw.h"
+@interface AUBWelcome : UIViewController
+@property(copy) void (^skip)(void);
+@property(copy) void (^help)(void);
+@end
+@implementation AUBWelcome
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews]; UIView *v=self.view;
+  [v.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)]; v.backgroundColor=RGB(243,243,243);
+  CGFloat w=v.bounds.size.width, h=v.bounds.size.height, low=v.safeAreaInsets.bottom, bh=U(52);
+  UIImageView *logo=[[UIImageView alloc]initWithImage:AUBLogo(MIN(w*.44,142))]; logo.center=CGPointMake(w/2,h*.325); [v addSubview:logo];
+  AUBLabel(v,CGRectMake(0,h*.44,w,U(56)),@"Aube",FONT(44,UIFontWeightLight),RGB(95,95,95)).textAlignment=NSTextAlignmentCenter;
+  UILabel *t=AUBLabel(v,CGRectMake(0,h*.745,w,U(46)),@"Votre nouveau calendrier.\nApprenez en plus.",FONT(16,UIFontWeightLight),RGB(150,150,150)); t.numberOfLines=2; t.textAlignment=NSTextAlignmentCenter;
+  UIView *bar=[[UIView alloc]initWithFrame:CGRectMake(0,h-bh-low,w,bh+low)]; bar.backgroundColor=UIColor.whiteColor; [v addSubview:bar];
+  for(int i=0;i<2;i++){
+    UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem]; b.frame=CGRectMake(i*w/2,0,w/2,bh);
+    [b setTitle:i?@"Nouveau sur Aube ?":@"Passer" forState:UIControlStateNormal]; b.titleLabel.font=FONT(15,UIFontWeightRegular);
+    [b setTitleColor:i?AUB_MAIN:UIColor.darkTextColor forState:UIControlStateNormal];
+    [b addTarget:self action:i?@selector(onHelp):@selector(onSkip) forControlEvents:UIControlEventTouchUpInside]; [bar addSubview:b];
+  }
+  UIView *sep=[[UIView alloc]initWithFrame:CGRectMake(w/2,0,.5,bh)]; sep.backgroundColor=AUB_LINE; [bar addSubview:sep];
+}
+- (void)onSkip { self.skip(); }
+- (void)onHelp { self.help(); }
+@end
 @interface AUBApp : UIResponder <UIApplicationDelegate>
 @property(nonatomic) UIWindow *window;
 @end
 @implementation AUBApp
 - (BOOL)application:(UIApplication*)a didFinishLaunchingWithOptions:(NSDictionary*)o {
-  self.window=[[UIWindow alloc]initWithFrame:UIScreen.mainScreen.bounds]; self.window.tintColor=AUB_MAIN;
+  self.window=[[UIWindow alloc]initWithFrame:UIScreen.mainScreen.bounds]; self.window.tintColor=AUB_INK;
+  UINavigationBar.appearance.barTintColor=UIColor.whiteColor; UINavigationBar.appearance.translucent=NO;
+  UINavigationBar.appearance.titleTextAttributes=@{NSFontAttributeName:FONT(17,UIFontWeightLight)};
   if([NSUserDefaults.standardUserDefaults boolForKey:@"seen"]) [self start];
   else {
-    UIViewController *v=[UIViewController new]; v.view.backgroundColor=UIColor.whiteColor;
-    CGFloat w=self.window.bounds.size.width, h=self.window.bounds.size.height;
-    UIImageView *logo=[[UIImageView alloc]initWithImage:[UIImage imageNamed:@"Logo"]]; logo.frame=CGRectMake((w-U(170))/2,h*.2,U(170),U(170)); [v.view addSubview:logo];
-    AUBLabel(v.view,CGRectMake(0,h*.2+U(165),w,U(40)),@"Aube",FONT(32,UIFontWeightLight),UIColor.darkGrayColor).textAlignment=NSTextAlignmentCenter;
-    UILabel *t=AUBLabel(v.view,CGRectMake(0,h*.72,w,U(40)),@"Votre nouveau calendrier.\nApprenez en plus.",FONT(13,UIFontWeightRegular),UIColor.grayColor); t.numberOfLines=2; t.textAlignment=NSTextAlignmentCenter;
-    for(int i=0;i<2;i++){
-      UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem]; b.frame=CGRectMake(i*w/2,h-U(44)-34,w/2,U(44));
-      [b setTitle:i?@"Nouveau sur Aube ?":@"Passer" forState:UIControlStateNormal]; b.titleLabel.font=FONT(14,UIFontWeightRegular);
-      [b addTarget:self action:i?@selector(help):@selector(start) forControlEvents:UIControlEventTouchUpInside]; [v.view addSubview:b];
-    }
+    AUBWelcome *v=[AUBWelcome new]; v.skip=^{ [self start]; }; v.help=^{ [self help]; };
     self.window.rootViewController=v;
   }
   [self.window makeKeyAndVisible]; return YES;
 }
 - (void)start { [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"seen"]; self.window.rootViewController=[[UINavigationController alloc]initWithRootViewController:[NSClassFromString(@"AUBRoot") new]]; }
-- (void)help {
-  UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Bienvenue" message:@"||| : agenda / 3 jours. Glisse la bande des dates vers le bas pour le mois. Appui long sur la grille pour créer." preferredStyle:UIAlertControllerStyleAlert];
-  [a addAction:[UIAlertAction actionWithTitle:@"Commencer" style:0 handler:^(id x){ [self start]; }]];
-  [self.window.rootViewController presentViewController:a animated:YES completion:nil];
-}
+- (void)help { AUBTutorial *t=[AUBTutorial new]; t.done=^{ [self start]; }; self.window.rootViewController=t; }
 @end
 int main(int c,char *v[]){ @autoreleasepool { return UIApplicationMain(c,v,nil,@"AUBApp"); } }
