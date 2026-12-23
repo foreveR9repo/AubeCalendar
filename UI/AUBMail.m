@@ -36,7 +36,6 @@
 @implementation AUBMail { NSDictionary *_account; NSArray *_list; UITextField *_user,*_pass,*_host; NSInteger _kind; NSString *_verifier,*_state; BOOL _busy; NSString *_error; }
 - (void)viewDidLoad {
   [super viewDidLoad];
-  self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc]initWithTitle:@"Fermer" style:UIBarButtonItemStylePlain target:self action:@selector(close)];
   _account=[AUBMailClient account]; _kind=-1;
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(google:) name:@"AUBOAuth" object:nil];
   self.refreshControl=[UIRefreshControl new]; [self.refreshControl addTarget:self action:@selector(load) forControlEvents:UIControlEventValueChanged];
@@ -46,16 +45,40 @@
 - (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
 - (void)setup {
   self.title=_account?@"Réception":@"Connexion";
-  self.navigationItem.rightBarButtonItem=_account?[[UIBarButtonItem alloc]initWithTitle:@"Déconnexion" style:UIBarButtonItemStylePlain target:self action:@selector(logout)]:
-    _kind>=0?[[UIBarButtonItem alloc]initWithTitle:@"Retour" style:UIBarButtonItemStylePlain target:self action:@selector(back)]:nil;
-  if(!_account){
+  self.tableView.backgroundColor=UIColor.whiteColor;
+  UIBarButtonItem *close=[[UIBarButtonItem alloc]initWithTitle:@"Fermer" style:UIBarButtonItemStylePlain target:self action:@selector(close)];
+  self.navigationItem.leftBarButtonItem=close; self.navigationItem.rightBarButtonItem=nil; self.tableView.tableHeaderView=nil;
+  if(_account) self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithTitle:@"Déconnexion" style:UIBarButtonItemStylePlain target:self action:@selector(logout)];
+  else {
     self.refreshControl=nil;
-    _user=[self field:@"Adresse e-mail"]; _user.keyboardType=UIKeyboardTypeEmailAddress;
-    _pass=[self field:@"Mot de passe d’application"]; _pass.secureTextEntry=YES;
-    _host=[self field:@"Serveur IMAP (ex. imap.exemple.fr)"]; _host.keyboardType=UIKeyboardTypeURL;
+    if(!_user){
+      _user=[self field:@"Adresse e-mail"]; _user.keyboardType=UIKeyboardTypeEmailAddress;
+      _pass=[self field:@"Mot de passe d’application"]; _pass.secureTextEntry=YES;
+      _host=[self field:@"Serveur IMAP (ex. imap.exemple.fr)"]; _host.keyboardType=UIKeyboardTypeURL;
+    }
+    if(_kind<0){
+      UIBarButtonItem *other=[[UIBarButtonItem alloc]initWithTitle:@"Autre adresse" style:UIBarButtonItemStylePlain target:self action:@selector(other)];
+      other.tintColor=AUB_MAIN; self.navigationItem.rightBarButtonItem=other; [self chooser];
+    } else self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc]initWithTitle:@"Retour" style:UIBarButtonItemStylePlain target:self action:@selector(back)];
   }
   [self.tableView reloadData];
 }
+- (void)chooser {
+  CGFloat w=self.view.bounds.size.width, bw=220;
+  UIView *v=[[UIView alloc]initWithFrame:CGRectMake(0,0,w,260)];
+  CGFloat y=60;
+  for(int i=0;i<2;i++){
+    UIImage *img=[UIImage imageNamed:i?@"SignYahoo":@"SignGoogle"];
+    CGFloat h=round(bw*82/474);
+    UIButton *b=[[UIButton alloc]initWithFrame:CGRectMake((w-bw)/2,y,bw,h)];
+    [b setBackgroundImage:img forState:UIControlStateNormal]; b.accessibilityLabel=i?@"Se connecter avec Yahoo":@"Se connecter avec Google";
+    [b addTarget:self action:i?@selector(tapYahoo):@selector(tapGoogle) forControlEvents:UIControlEventTouchUpInside]; [v addSubview:b];
+    y+=h+12;
+  }
+  UILabel *e=AUBLabel(v,CGRectMake(24,y+8,w-48,80),_error,[UIFont systemFontOfSize:13],UIColor.grayColor); e.numberOfLines=4; e.textAlignment=NSTextAlignmentCenter;
+  self.tableView.tableHeaderView=v;
+}
+- (void)other { if(!_busy) [self choose:3]; }
 - (void)choose:(NSInteger)k { _kind=k; _error=nil; [self setup]; }
 - (void)back { if(!_busy) [self choose:-1]; }
 - (void)tapGoogle {
@@ -71,11 +94,11 @@
   for(NSURLQueryItem *i in [NSURLComponents componentsWithURL:n.object resolvingAgainstBaseURL:NO].queryItems) q[i.name]=i.value?:@"";
   if(!_state || ![q[@"state"] isEqual:_state]) return;
   _state=nil;
-  if(!q[@"code"]){ _error=@"Connexion annulée."; [self.tableView reloadData]; return; }
+  if(!q[@"code"]){ _error=@"Connexion annulée."; [self setup]; return; }
   _busy=YES; self.title=@"Connexion…";
   [AUBMailClient googleAccount:q[@"code"] verifier:_verifier done:^(NSDictionary *a,NSString *error){
     if(a){ [self enter:a]; return; }
-    self->_busy=NO; self->_error=error; self.title=@"Connexion"; [self.tableView reloadData];
+    self->_busy=NO; self->_error=error; [self setup];
   }];
 }
 // vérifie la boîte puis garde le compte
@@ -84,7 +107,7 @@
   [AUBMailClient inbox:a done:^(NSArray *m,NSString *error){
     self->_busy=NO;
     if(!error && ![AUBMailClient save:a]) error=@"Impossible d’enregistrer dans le trousseau.";
-    if(error){ self->_error=error; self.title=@"Connexion"; [self.tableView reloadData]; return; }
+    if(error){ self->_error=error; [self setup]; return; }
     self->_account=a; self->_list=m; [self setup];
     self.refreshControl=[UIRefreshControl new]; [self.refreshControl addTarget:self action:@selector(load) forControlEvents:UIControlEventValueChanged];
   }];
@@ -104,25 +127,23 @@
 }
 - (void)login {
   if(_busy) return; [self.view endEditing:YES];
-  NSArray *hosts=@[@"imap.gmail.com",@"imap.mail.me.com",@"imap.mail.yahoo.com"];
-  NSString *host=_kind<3?hosts[_kind]:[_host.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+  NSString *host=_kind<3?(_kind?@"imap.mail.yahoo.com":@"imap.gmail.com"):[_host.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
   NSString *user=[_user.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet], *pass=_pass.text;
   if(_kind<3) pass=[pass stringByReplacingOccurrencesOfString:@" " withString:@""]; // Google l'affiche avec des espaces
   if(!host.length || !user.length || !pass.length) return;
   [self enter:@{@"host":host,@"user":user,@"pass":pass}];
 }
 - (void)logout { [AUBMailClient forget]; _account=nil; _list=nil; _busy=NO; _error=nil; _kind=-1; [self setup]; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView*)t { return _account||_kind<0?1:2; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView*)t { return _account?1:_kind<0?0:2; }
 - (NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s {
   if(_account) return _list.count;
-  if(_kind<0) return 4;
   if(s) return _kind==0?2:1;
   return _kind==3?3:2;
 }
-- (CGFloat)tableView:(UITableView*)t heightForRowAtIndexPath:(NSIndexPath*)i { return _account?64:(_kind<0 && i.row<2)?64:44; }
+- (CGFloat)tableView:(UITableView*)t heightForRowAtIndexPath:(NSIndexPath*)i { return _account?64:44; }
 - (NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s {
   if(_account) return _error?:(_list && !_list.count?@"Aucun message.":nil);
-  if(_kind<0 || s==0) return _error;
+  if(s==0) return _error;
   return @"Il faut ici un « mot de passe d’application », pas ton mot de passe habituel. Chez Google, active d’abord la validation en deux étapes. Aube lit tes messages sans les modifier.";
 }
 - (UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i {
@@ -137,17 +158,6 @@
     return c;
   }
   UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-  if(_kind<0){
-    if(i.row<2){
-      UIImage *img=[UIImage imageNamed:i.row?@"SignYahoo":@"SignGoogle"];
-      CGFloat w=MIN(t.bounds.size.width-32,img.size.width), h=w*img.size.height/MAX(1,img.size.width);
-      UIButton *b=[[UIButton alloc]initWithFrame:CGRectMake((t.bounds.size.width-w)/2,(64-h)/2,w,h)];
-      [b setBackgroundImage:img forState:UIControlStateNormal]; b.accessibilityLabel=i.row?@"Se connecter avec Yahoo":@"Se connecter avec Google";
-      [b addTarget:self action:i.row?@selector(tapYahoo):@selector(tapGoogle) forControlEvents:UIControlEventTouchUpInside];
-      c.selectionStyle=UITableViewCellSelectionStyleNone; [c.contentView addSubview:b];
-    } else { c.textLabel.text=i.row==2?@"iCloud":@"Autre adresse"; c.accessoryType=UITableViewCellAccessoryDisclosureIndicator; }
-    return c;
-  }
   if(i.section){ c.textLabel.text=i.row?@"Créer mon mot de passe (Google)":@"Se connecter"; c.textLabel.textColor=AUB_MAIN; c.textLabel.textAlignment=NSTextAlignmentCenter; return c; }
   c.selectionStyle=UITableViewCellSelectionStyleNone;
   NSArray *v=_kind==3?@[_user,_pass,_host]:@[_user,_pass]; [c.contentView addSubview:v[i.row]]; return c;
@@ -155,7 +165,6 @@
 - (void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i {
   [t deselectRowAtIndexPath:i animated:YES];
   if(_account){ AUBReader *r=[AUBReader new]; r.message=_list[i.row]; r.account=_account; [self.navigationController pushViewController:r animated:YES]; return; }
-  if(_kind<0){ if(i.row>1) [self choose:i.row==2?1:3]; return; }
   if(i.section && !i.row) [self login];
   if(i.section && i.row) [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"https://myaccount.google.com/apppasswords"] options:@{} completionHandler:nil];
 }

@@ -3,6 +3,7 @@
 @interface AUBWelcome : UIViewController
 @property(copy) void (^skip)(void);
 @property(copy) void (^help)(void);
+@property BOOL asking;
 @end
 @implementation AUBWelcome { BOOL _shown; CGSize _size; UIEdgeInsets _safe; }
 - (void)viewDidAppear:(BOOL)x {
@@ -18,18 +19,13 @@
   if(CGSizeEqualToSize(_size,v.bounds.size) && UIEdgeInsetsEqualToEdgeInsets(_safe,v.safeAreaInsets)) return;
   _size=v.bounds.size; _safe=v.safeAreaInsets;
   [v.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)]; v.backgroundColor=RGB(243,243,243);
-  CGFloat w=v.bounds.size.width, h=v.bounds.size.height, low=v.safeAreaInsets.bottom, bh=U(52);
+  CGFloat w=v.bounds.size.width, h=v.bounds.size.height;
   UIImageView *logo=[[UIImageView alloc]initWithImage:AUBLogo(MIN(w*.44,142))]; logo.center=CGPointMake(w/2,h*.325); [v addSubview:logo];
   AUBLabel(v,CGRectMake(0,h*.44,w,U(56)),@"Aube",FONT(44,UIFontWeightLight),RGB(95,95,95)).textAlignment=NSTextAlignmentCenter;
-  UILabel *t=AUBLabel(v,CGRectMake(0,h*.745,w,U(46)),@"Votre nouveau calendrier.\nApprenez en plus.",FONT(16,UIFontWeightLight),RGB(150,150,150)); t.numberOfLines=2; t.textAlignment=NSTextAlignmentCenter;
-  UIView *bar=[[UIView alloc]initWithFrame:CGRectMake(0,h-bh-low,w,bh+low)]; bar.backgroundColor=UIColor.whiteColor; [v addSubview:bar];
-  for(int i=0;i<2;i++){
-    UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem]; b.frame=CGRectMake(i*w/2,0,w/2,bh);
-    [b setTitle:i?@"Nouveau sur Aube ?":@"Passer" forState:UIControlStateNormal]; b.titleLabel.font=FONT(15,UIFontWeightRegular);
-    [b setTitleColor:i?AUB_MAIN:UIColor.darkTextColor forState:UIControlStateNormal];
-    [b addTarget:self action:i?@selector(onHelp):@selector(onSkip) forControlEvents:UIControlEventTouchUpInside]; [bar addSubview:b];
-  }
-  UIView *sep=[[UIView alloc]initWithFrame:CGRectMake(w/2,0,.5,bh)]; sep.backgroundColor=AUB_LINE; [bar addSubview:sep];
+  UILabel *t=AUBLabel(v,CGRectMake(0,h*.745,w,U(46)),_asking?@"Afficher cet écran\nà chaque démarrage ?":@"Votre nouveau calendrier.\nApprenez en plus.",FONT(16,UIFontWeightLight),RGB(150,150,150)); t.numberOfLines=2; t.textAlignment=NSTextAlignmentCenter;
+  UIButton *l,*r; AUBBottomBar(v,_asking?@"À chaque fois":@"Passer",_asking?@"Plus jamais":@"Nouveau sur Aube ?",&l,&r);
+  [l addTarget:self action:@selector(onSkip) forControlEvents:UIControlEventTouchUpInside];
+  [r addTarget:self action:@selector(onHelp) forControlEvents:UIControlEventTouchUpInside];
 }
 - (void)onSkip { self.skip(); }
 - (void)onHelp { self.help(); }
@@ -63,14 +59,13 @@
   n.view.backgroundColor=UIColor.whiteColor; n.navigationBarHidden=YES;
   if(self.window.rootViewController) [self show:n]; else self.window.rootViewController=n;
 }
-// à la sortie de l'accueil, propose une seule fois de le garder ou non
+// à la sortie de l'accueil, demande une seule fois s'il faut le garder
 - (void)ask {
   if([NSUserDefaults.standardUserDefaults integerForKey:@"intro"]){ [self start]; return; }
-  UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Écran d’accueil" message:@"Le relancer à chaque démarrage ?" preferredStyle:UIAlertControllerStyleAlert];
-  NSArray *t=@[@"Lancer à chaque démarrage",@"Ne plus jamais lancer"];
-  for(NSInteger i=0;i<2;i++) [a addAction:[UIAlertAction actionWithTitle:t[i] style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
-    [NSUserDefaults.standardUserDefaults setInteger:i+1 forKey:@"intro"]; [self start]; }]];
-  [self.window.rootViewController presentViewController:a animated:YES completion:nil];
+  AUBWelcome *v=[AUBWelcome new]; v.asking=YES;
+  v.skip=^{ [NSUserDefaults.standardUserDefaults setInteger:1 forKey:@"intro"]; [self start]; };
+  v.help=^{ [NSUserDefaults.standardUserDefaults setInteger:2 forKey:@"intro"]; [self start]; };
+  [self show:v];
 }
 - (void)help { AUBTutorial *t=[AUBTutorial new]; __weak typeof(self) me=self; t.done=^{ [me ask]; }; [self show:t]; }
 @end

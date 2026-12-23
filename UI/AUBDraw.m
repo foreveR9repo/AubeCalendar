@@ -1,4 +1,16 @@
 #import "AUBDraw.h"
+void AUBBottomBar(UIView *v,NSString *left,NSString *right,UIButton **l,UIButton **r){
+  CGFloat w=v.bounds.size.width, h=v.bounds.size.height, low=v.safeAreaInsets.bottom, bh=U(53);
+  UIView *bar=[[UIView alloc]initWithFrame:CGRectMake(0,h-bh-low,w,bh+low)]; bar.backgroundColor=UIColor.whiteColor; [v addSubview:bar];
+  for(int i=0;i<2;i++){
+    UIButton *b=[UIButton buttonWithType:UIButtonTypeCustom]; b.frame=CGRectMake(i*w/2,0,w/2,bh);
+    [b setTitle:i?right:left forState:UIControlStateNormal]; b.titleLabel.font=FONT(16,i?UIFontWeightRegular:UIFontWeightMedium);
+    [b setTitleColor:i?RGB(30,125,170):RGB(20,20,20) forState:UIControlStateNormal];
+    [b setTitleColor:RGB(170,170,170) forState:UIControlStateHighlighted]; [bar addSubview:b];
+    if(i){ if(r) *r=b; } else if(l) *l=b;
+  }
+  for(int i=0;i<2;i++){ UIView *s=[[UIView alloc]initWithFrame:i?CGRectMake(w/2,0,.5,bh):CGRectMake(0,0,w,.5)]; s.backgroundColor=RGB(225,225,225); [bar addSubview:s]; }
+}
 UIImage *AUBLogo(CGFloat width){
   CGFloat r=width/2, h=r*1.25;
   UIGraphicsBeginImageContextWithOptions(CGSizeMake(width,h),NO,0);
@@ -32,6 +44,10 @@ static void Draw(NSString *n){
   else if([n isEqual:@"gift"]){ Box(3,8,18,4); Box(5,13,14,8); Line(12,7,8,3); Line(12,7,16,3); }
   else if([n isEqual:@"food"]){ Line(8,3,8,21); Line(5,3,5,9); Line(11,3,11,9); Line(5,10,11,10); Oval(15,3,5,11); Line(17.5,12,17.5,21); }
   else if([n isEqual:@"cal"]){ Box(4,6,16,3); UIBezierPath *p=[UIBezierPath bezierPathWithRect:CGRectMake(5,6,14,14)]; p.lineWidth=2; [p stroke]; Line(8,3,8,6); Line(16,3,16,6); }
+  else if([n isEqual:@"days3"]){
+    UIBezierPath *p=[UIBezierPath bezierPathWithRect:CGRectMake(3,5,18,17)]; p.lineWidth=2; [p stroke]; Line(7,2,7,5); Line(17,2,17,5); Line(3,9,21,9);
+    Line(9.5,12,14.5,12); Line(14.5,12,11.5,15); Line(11.5,15,14.5,17); Line(14.5,17,12.5,19); Line(12.5,19,9.5,19);
+  }
   else if([n isEqual:@"pin"]){ Oval(6,2,12,12); UIBezierPath *p=[UIBezierPath bezierPath]; [p moveToPoint:CGPointMake(7,11)]; [p addLineToPoint:CGPointMake(12,22)]; [p addLineToPoint:CGPointMake(17,11)]; [p fill]; }
   else if([n isEqual:@"sun"]){ Oval(7,7,10,10); for(int i=0;i<8;i++){ CGFloat a=i*M_PI/4; Line(12+8*cos(a),12+8*sin(a),12+10*cos(a),12+10*sin(a)); } }
   else { // cloud, rain, snow

@@ -236,7 +236,7 @@
   NSArray *items=@[
     @[@"Aujourd’hui",@"sun",^{ [me today]; }],
     @[@"Journée",@"cal",^{ [me mode:0 day:me.day]; }],
-    @[@"3 jours",@"cols",^{ [me mode:1 day:me.day]; }],
+    @[@"3 jours",@"days3",^{ [me mode:1 day:me.day]; }],
     @[@"Mois",@"cal",^{ [me mode:2 day:me.day]; }],
     @[@"Mail",@"mail",^{ [me mail]; }],
     @[@"Calendriers",@"pin",^{ [me calendars]; }],

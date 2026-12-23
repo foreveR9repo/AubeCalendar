@@ -16,7 +16,7 @@ for w,h,s in ((320,568,2),(375,667,2),(414,736,3),(375,812,3),(414,896,2),(414,8
     if d not in launch: launch.append(d)
 primary=dict(CFBundlePrimaryIcon=dict(CFBundleIconName='AppIcon',CFBundleIconFiles=['AppIcon20x20','AppIcon29x29','AppIcon40x40','AppIcon60x60']))
 plistlib.dump(dict(CFBundleDisplayName='Aube Calendrier',CFBundleName='Aube Calendrier',CFBundleExecutable='AubeCalendrier',
- CFBundleIdentifier='fr.perso.aubecalendrier',CFBundlePackageType='APPL',CFBundleShortVersionString='2.8',CFBundleVersion='9',
+ CFBundleIdentifier='fr.perso.aubecalendrier',CFBundlePackageType='APPL',CFBundleShortVersionString='2.9',CFBundleVersion='10',
  MinimumOSVersion='12.0',LSRequiresIPhoneOS=True,UIDeviceFamily=[1],UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait'],
  UIUserInterfaceStyle='Light',UILaunchScreen={},UILaunchImages=launch,CFBundleIconName='AppIcon',CFBundleIcons=primary,
  NSContactsUsageDescription='Aube affiche la photo des personnes liées à tes événements.',

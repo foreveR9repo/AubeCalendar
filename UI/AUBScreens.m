@@ -152,7 +152,7 @@ UIViewController *AUBCalendars(AUBStore *s){ AUBCals *c=[AUBCals new]; c.store=s
 
 @interface AUBTutorial () <UIScrollViewDelegate>
 @end
-@implementation AUBTutorial { UIScrollView *_pages; UIPageControl *_dots; UIButton *_next; }
+@implementation AUBTutorial { UIScrollView *_pages; UIPageControl *_dots; UIButton *_next; BOOL _built; }
 - (void)viewDidLoad {
   [super viewDidLoad]; self.view.backgroundColor=[UIColor colorWithWhite:.96 alpha:1];
   CGFloat w=UIScreen.mainScreen.bounds.size.width, h=UIScreen.mainScreen.bounds.size.height;
@@ -167,10 +167,14 @@ UIViewController *AUBCalendars(AUBStore *s){ AUBCals *c=[AUBCals new]; c.store=s
   }
   _dots=[[UIPageControl alloc]initWithFrame:CGRectMake(0,h-U(120),w,20)]; _dots.numberOfPages=4;
   _dots.currentPageIndicatorTintColor=AUB_INK; _dots.pageIndicatorTintColor=AUB_LINE; [self.view addSubview:_dots];
-  _next=[UIButton buttonWithType:UIButtonTypeCustom]; _next.frame=CGRectMake(32,h-U(44)-40,w-64,U(44));
-  _next.backgroundColor=AUB_MAIN; _next.layer.cornerRadius=U(22); _next.titleLabel.font=FONT(15,UIFontWeightSemibold);
-  [_next setTitleColor:UIColor.whiteColor forState:UIControlStateNormal]; [_next setTitle:@"Suivant" forState:UIControlStateNormal]; [_next addTarget:self action:@selector(next) forControlEvents:UIControlEventTouchUpInside]; [self.view addSubview:_next];
 }
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews]; if(_built) return; _built=YES;
+  UIButton *skip,*next; AUBBottomBar(self.view,@"Passer",@"Suivant",&skip,&next); _next=next;
+  [skip addTarget:self action:@selector(skip) forControlEvents:UIControlEventTouchUpInside];
+  [next addTarget:self action:@selector(next) forControlEvents:UIControlEventTouchUpInside];
+}
+- (void)skip { self.done(); }
 - (void)scrollViewDidScroll:(UIScrollView*)s {
   _dots.currentPage=lround(s.contentOffset.x/s.bounds.size.width);
   [_next setTitle:_dots.currentPage==3?@"Commencer":@"Suivant" forState:UIControlStateNormal];
